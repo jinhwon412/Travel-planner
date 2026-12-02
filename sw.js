@@ -1,4 +1,4 @@
-const CACHE = "travel-planner-v1";
+const CACHE = "travel-planner-v2";
 const SHELL = ["./", "index.html", "local.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {

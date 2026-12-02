@@ -482,6 +482,21 @@
   .evimport{margin-top:8px;border-style:solid;border-color:var(--line);background:#fff;color:var(--ink)}
   .box .askrow .askname{width:100%;height:auto;flex:none;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;font-size:14px;margin:0}
   /* 맛집 */
+  .souvhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .souvsum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+  .souvsum .stat{padding:10px 12px}
+  .souvlist{display:flex;flex-direction:column;gap:8px}
+  .souv{display:flex;align-items:flex-start;gap:12px;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:#fff}
+  .souv.done{background:#fbfaf6}
+  .souv.done .sv-name{text-decoration:line-through;color:var(--muted)}
+  .souv input[type=checkbox]{width:20px;height:20px;margin-top:2px;flex:none;accent-color:var(--ink);cursor:pointer}
+  .souv .sv-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+  .souv .sv-name{font-weight:700;font-size:15px}
+  .souv .sv-sub{font-size:13px;color:var(--muted)}
+  .souv .sv-price{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:700;font-size:14px}
+  .souv .sv-price small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+  .souv .sv-act{display:flex;gap:2px}
+  @media (max-width:560px){ .souvsum{grid-template-columns:1fr 1fr} .souvsum .stat:last-child{grid-column:span 2} }
   .foodhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
   .ffilters,.fkinds{display:flex;gap:6px;flex-wrap:wrap}
   .fkinds{margin-bottom:14px}
@@ -1087,10 +1102,10 @@ function openInfoEdit(t){
 
 let currentTab = "plan";
 
-const TABS = [["plan","일정"],["money","경비"],["food","맛집"],["spot","가볼만한 곳"],["book","예약"],["prep","준비"]];
+const TABS = [["plan","일정"],["money","경비"],["food","맛집"],["spot","가볼만한 곳"],["book","예약"],["prep","준비"],["souv","기념품"]];
 const TAB_GROUPS = [
   { name:"여행 계획", icon:"🗓️", tabs:["plan","money"] },
-  { name:"준비 & 리스트", icon:"📌", tabs:["food","spot","book","prep"] }
+  { name:"준비 & 리스트", icon:"📌", tabs:["food","spot","book","prep","souv"] }
 ];
 const lastTabOf = {};
 const CATS = ["항공","숙소","투어","식비","교통","쇼핑","기타"];
@@ -3446,9 +3461,93 @@ function bindSpot(t){
   };
 }
 
+/* ----- 기념품 ----- */
+let souvEdit = null, souvFilter = "all";
+function souvsOf(t){ return JSON.parse(JSON.stringify(tripState(t.id).souv || [])); }
+function souvForm(t, f){
+  f = f || {};
+  return `<form class="bkform foodform" id="souvForm">
+    <div class="bkform-h">${f.id ? "기념품 수정" : "새 기념품"}</div>
+    <div class="fgrid">
+      <label class="f l"><span>물건</span><input name="name" required placeholder="예: 로이스 초콜릿" value="${esc(f.name || "")}"></label>
+      <label class="f m"><span>파는 곳</span><input name="shop" placeholder="예: 공항 면세점, 돈키호테 텐진점" value="${esc(f.shop || "")}"></label>
+      <label class="f m"><span>누구 줄 거</span><input name="forWho" placeholder="예: 부모님, 연구실 (선택)" value="${esc(f.forWho || "")}"></label>
+      <label class="f m"><span>가격 (1개)</span><div class="pc"><input name="price" type="number" step="any" min="0" placeholder="0" value="${esc(f.price ?? "")}">${curSelect("priceCur", f.priceCur || (t.currency || "KRW"))}</div></label>
+      <label class="f m"><span>개수</span><input name="qty" type="number" min="1" step="1" value="${esc(f.qty || 1)}"></label>
+      <label class="f l"><span>메모</span><input name="memo" placeholder="맛, 유통기한, 대체 상품 등" value="${esc(f.memo || "")}"></label>
+      <label class="f ok"><input type="checkbox" name="bought" ${f.bought ? "checked" : ""}> 구매 완료</label>
+    </div>
+    <div class="evbtns"><button type="button" class="ghost" id="souvCancel">취소</button><button>저장</button></div>
+  </form>`;
+}
+function tabSouv(t){
+  const list = souvsOf(t);
+  const sum = arr => arr.reduce((a, x) => a + (Number(x.price) || 0) * (Number(x.qty) || 1) * rateOf(t, x.priceCur), 0);
+  const done = list.filter(x => x.bought), todo = list.filter(x => !x.bought);
+  const shown = souvFilter === "todo" ? todo : souvFilter === "done" ? done : list;
+  const head = `${list.length ? `<div class="souvsum">
+      <div class="stat"><div class="k">구매</div><div class="v">${done.length}<small> / ${list.length}개</small></div></div>
+      <div class="stat"><div class="k">산 금액</div><div class="v">${won(sum(done))}</div></div>
+      <div class="stat"><div class="k">예상 총액</div><div class="v">${won(sum(list))}</div></div>
+    </div>` : ""}
+    <div class="souvhead">
+      <div class="ffilters">
+        <button class="ff ${souvFilter === "all" ? "on" : ""}" data-sf="all">전체 ${list.length}</button>
+        <button class="ff ${souvFilter === "todo" ? "on" : ""}" data-sf="todo">살 것 ${todo.length}</button>
+        <button class="ff ${souvFilter === "done" ? "on" : ""}" data-sf="done">산 것 ${done.length}</button>
+      </div>
+      <button class="navbtn primary fadd" id="souvAdd">＋ 기념품 추가</button>
+    </div>`;
+  const form = souvEdit && souvEdit.add ? souvForm(t, null) : "";
+  const rows = shown.map(x => {
+    if(souvEdit && souvEdit.id === x.id) return souvForm(t, x);
+    const q = Number(x.qty) || 1, p = Number(x.price) || 0;
+    const krw = x.priceCur && x.priceCur !== "KRW" && p ? won(p * q * rateOf(t, x.priceCur)) : "";
+    return `<div class="souv ${x.bought ? "done" : ""}">
+      <input type="checkbox" data-sb="${x.id}" ${x.bought ? "checked" : ""} title="구매했으면 체크">
+      <div class="sv-main">
+        <span class="sv-name">${esc(x.name)}${q > 1 ? ` <span style="font-weight:400;color:var(--muted)">× ${q}</span>` : ""}</span>
+        ${x.shop || x.forWho ? `<span class="sv-sub">${[x.shop ? "🛍️ " + esc(x.shop) : "", x.forWho ? "🎁 " + esc(x.forWho) : ""].filter(Boolean).join(" · ")}</span>` : ""}
+        ${x.memo ? `<span class="sv-sub">📝 ${esc(x.memo)}</span>` : ""}
+      </div>
+      ${p ? `<div class="sv-price">${esc(money(p * q, x.priceCur))}${q > 1 ? `<small>1개 ${esc(money(p, x.priceCur))}</small>` : ""}${krw ? `<small>≈ ${krw}</small>` : ""}</div>` : ""}
+      <div class="sv-act"><button class="mini" data-sed="${x.id}" title="수정">✎</button><button class="mini del" data-sdel="${x.id}" title="삭제">×</button></div>
+    </div>`;
+  }).join("");
+  return head + form + (list.length
+    ? (shown.length ? `<div class="souvlist">${rows}</div>` : `<div class="empty">${souvFilter === "todo" ? "다 샀어요! 🎉" : "아직 산 기념품이 없어요"}</div>`)
+    : (form ? "" : `<div class="empty">살 기념품을 적어 두고, 사면 체크하세요.</div>`));
+}
+function bindSouv(t){
+  const save = list => patchState(t.id, { souv: list }).then(() => renderDetail(t));
+  app.querySelectorAll("[data-sf]").forEach(b => b.onclick = () => { souvFilter = b.dataset.sf; renderDetail(t); });
+  const add = document.getElementById("souvAdd"); if(add) add.onclick = () => { souvEdit = { add: true }; renderDetail(t); const i = app.querySelector('#souvForm [name="name"]'); if(i) i.focus(); };
+  app.querySelectorAll("[data-sb]").forEach(cb => cb.onchange = () => save(souvsOf(t).map(x => x.id === cb.dataset.sb ? { ...x, bought: cb.checked } : x)));
+  app.querySelectorAll("[data-sed]").forEach(b => b.onclick = () => { souvEdit = { id: b.dataset.sed }; renderDetail(t); });
+  app.querySelectorAll("[data-sdel]").forEach(b => b.onclick = () => {
+    const f = souvsOf(t).find(x => x.id === b.dataset.sdel);
+    askDialog({ title: `'${esc(f.name)}'을(를) 지울까요?`, body: `<p class="askp">기념품 목록에서 빠져요.</p>`, yes: "예, 지우기",
+      onYes: () => save(souvsOf(t).filter(x => x.id !== f.id)) });
+  });
+  const c = document.getElementById("souvCancel"); if(c) c.onclick = () => { souvEdit = null; renderDetail(t); };
+  const f = document.getElementById("souvForm");
+  if(f) f.onsubmit = e => {
+    e.preventDefault();
+    const fd = new FormData(f), g = k => String(fd.get(k) || "").trim();
+    if(!g("name")) return;
+    const list = souvsOf(t);
+    const old = souvEdit.id ? list.find(x => x.id === souvEdit.id) : null;
+    const item = { id: old ? old.id : newId("v"), name: g("name"), shop: g("shop"), forWho: g("forWho"), memo: g("memo"),
+      qty: Math.max(1, parseInt(g("qty")) || 1), bought: fd.get("bought") === "on" };
+    if(g("price")){ item.price = Number(g("price")); item.priceCur = fd.get("priceCur") || "KRW"; }
+    if(old) list[list.indexOf(old)] = item; else list.push(item);
+    souvEdit = null; save(list);
+  };
+}
+
 function renderDetail(t){
   if(!TABS.some(([k]) => k === currentTab)) currentTab = "plan";
-  const body = { plan: tabPlan, route: tabRoute, food: tabFood, spot: tabSpot, money: tabMoney, book: tabBook, prep: tabPrep }[currentTab](t);
+  const body = { plan: tabPlan, route: tabRoute, food: tabFood, spot: tabSpot, money: tabMoney, book: tabBook, prep: tabPrep, souv: tabSouv }[currentTab](t);
   app.innerHTML = `
     <button class="back" id="back">← 전체 여행</button>
     <div class="hero" style="--band:${heroColors(t).band};--accent:${heroColors(t).accent};background:${heroColors(t).band}">
@@ -3477,7 +3576,7 @@ function renderDetail(t){
 
   document.getElementById("back").onclick = () => { location.hash = ""; };
   document.getElementById("infoEdit").onclick = () => openInfoEdit(t);
-  const resetEdits = () => { editing = null; bkEdit = null; rForm = null; prepEdit = null; foodEdit = null; spotEdit = null; pEdit = null; pOpen = null; };
+  const resetEdits = () => { editing = null; bkEdit = null; rForm = null; prepEdit = null; foodEdit = null; spotEdit = null; pEdit = null; pOpen = null; souvEdit = null; };
   app.querySelectorAll(".tab").forEach(b => b.onclick = () => { currentTab = b.dataset.k; resetEdits(); renderDetail(t); });
   app.querySelectorAll(".tgroup").forEach(b => b.onclick = () => {
     const g = +b.dataset.g; if(TAB_GROUPS[g].tabs.includes(currentTab)) return;
@@ -3516,6 +3615,7 @@ function renderDetail(t){
   if(currentTab === "prep") bindPrep(t);
   if(currentTab === "food") bindFood(t);
   if(currentTab === "spot") bindSpot(t);
+  if(currentTab === "souv") bindSouv(t);
 }
 
 function route(){
